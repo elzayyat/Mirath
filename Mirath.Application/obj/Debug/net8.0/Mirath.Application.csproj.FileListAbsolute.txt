@@ -1,0 +1,5 @@
+C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Application\obj\Debug\net8.0\Mirath.Application.csproj.AssemblyReference.cache
+C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Application\obj\Debug\net8.0\Mirath.Application.GeneratedMSBuildEditorConfig.editorconfig
+C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Application\obj\Debug\net8.0\Mirath.Application.AssemblyInfoInputs.cache
+C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Application\obj\Debug\net8.0\Mirath.Application.AssemblyInfo.cs
+C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Application\obj\Debug\net8.0\Mirath.Application.csproj.CoreCompileInputs.cache
