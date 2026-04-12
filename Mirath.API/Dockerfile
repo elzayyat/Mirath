@@ -5,17 +5,18 @@ EXPOSE 443
 
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
-COPY ["src/Mirath.API/Mirath.API.csproj", "src/Mirath.API/"]
-COPY ["src/Mirath.Application/Mirath.Application.csproj", "src/Mirath.Application/"]
-COPY ["src/Mirath.Domain/Mirath.Domain.csproj", "src/Mirath.Domain/"]
-COPY ["src/Mirath.Infrastructure/Mirath.Infrastructure.csproj", "src/Mirath.Infrastructure/"]
-RUN dotnet restore "src/Mirath.API/Mirath.API.csproj"
+COPY ["Mirath.API/Mirath.API.csproj", "Mirath.API/"]
+COPY ["Mirath.Application/Mirath.Application.csproj", "Mirath.Application/"]
+COPY ["Mirath.Domain/Mirath.Domain.csproj", "Mirath.Domain/"]
+COPY ["Mirath.Infrastructure/Mirath.Infrastructure.csproj", "Mirath.Infrastructure/"]
+COPY ["Mirath.Shared/Mirath.Shared.csproj", "Mirath.Shared/"]
+RUN dotnet restore "Mirath.API/Mirath.API.csproj"
 COPY . .
-WORKDIR "/src/src/Mirath.API"
+WORKDIR "/src/Mirath.API"
 RUN dotnet build "Mirath.API.csproj" -c Release -o /app/build
 
 FROM build AS publish
-RUN dotnet publish "Mirath.API.csproj" -c Release -o /app/publish
+RUN dotnet publish "Mirath.API.csproj" -c Release -o /app/publish /p:UseAppHost=false
 
 FROM base AS final
 WORKDIR /app

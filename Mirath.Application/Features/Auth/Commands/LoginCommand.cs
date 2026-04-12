@@ -1,8 +1,11 @@
 using MediatR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Mirath.Domain.Entities;
 using Mirath.Domain.Enums;
-using Mirath.Domain.Services;
+using Mirath.Domain.Exceptions;
 using Mirath.Application.Features.Auth.DTOs;
+using Mirath.Infrastructure.Identity;
 using Mirath.Infrastructure.Persistence;
 using Mirath.Infrastructure.Security;
 
@@ -16,39 +19,49 @@ public record LoginCommand(
 
 public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto>
 {
-    // Temporarily commented out unresolved dependencies to bypass build errors.
-    // private readonly ApplicationDbContext _context;
-    // private readonly IPasswordHasher _passwordHasher;
-    // private readonly IJwtTokenGenerator _jwtGenerator;
-    // private readonly ITwoFactorService _twoFactorService;
-    // private readonly IAccountLockoutService _lockoutService;
-    // private readonly IAuditService _auditService;
-    // private readonly ILogger<LoginCommandHandler> _logger;
-    
-    public LoginCommandHandler()
+    private readonly ApplicationDbContext _context;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly IJwtTokenGenerator _jwtGenerator;
+    private readonly ITwoFactorService _twoFactorService;
+    private readonly IAccountLockoutService _lockoutService;
+    private readonly IAuditService _auditService;
+    private readonly ILogger<LoginCommandHandler> _logger;
+
+    public LoginCommandHandler(
+        ApplicationDbContext context,
+        IPasswordHasher passwordHasher,
+        IJwtTokenGenerator jwtGenerator,
+        ITwoFactorService twoFactorService,
+        IAccountLockoutService lockoutService,
+        IAuditService auditService,
+        ILogger<LoginCommandHandler> logger)
     {
+        _context = context;
+        _passwordHasher = passwordHasher;
+        _jwtGenerator = jwtGenerator;
+        _twoFactorService = twoFactorService;
+        _lockoutService = lockoutService;
+        _auditService = auditService;
+        _logger = logger;
     }
-    
+
     public async Task<AuthResponseDto> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        // Check if account is locked
         if (await _lockoutService.IsAccountLockedAsync(request.Email))
         {
             _logger.LogWarning("Login attempt on locked account: {Email}", request.Email);
             throw new UnauthorizedException("Account is temporarily locked. Please try again later.");
         }
-        
-        // Find user
+
         var user = await _context.Users
             .FirstOrDefaultAsync(u => u.Email == request.Email && !u.IsDeleted, cancellationToken);
-        
+
         if (user == null)
         {
             await _lockoutService.RecordFailedAttemptAsync(request.Email);
             throw new UnauthorizedException("Invalid email or password");
         }
-        
-        // Verify password
+
         if (!_passwordHasher.VerifyPassword(user.PasswordHash, request.Password))
         {
             await _lockoutService.RecordFailedAttemptAsync(request.Email);
@@ -63,39 +76,36 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto
                 GetUserAgent(),
                 false,
                 "Invalid password"));
-            
+
             throw new UnauthorizedException("Invalid email or password");
         }
-        
-        // Check 2FA if enabled
+
         if (user.IsTwoFactorEnabled)
         {
             if (string.IsNullOrEmpty(request.TwoFactorCode) && string.IsNullOrEmpty(request.BackupCode))
-            {
                 throw new UnauthorizedException("2FA code required");
-            }
-            
-            bool isValid2FA = false;
-            
+
+            var isValid2Fa = false;
+
             if (!string.IsNullOrEmpty(request.TwoFactorCode))
             {
-                isValid2FA = _twoFactorService.VerifyCode(user.TwoFactorSecret!, request.TwoFactorCode);
+                isValid2Fa = _twoFactorService.VerifyCode(user.TwoFactorSecret!, request.TwoFactorCode);
             }
             else if (!string.IsNullOrEmpty(request.BackupCode))
             {
-                var backupCodes = user.BackupCodes?.Split(',') ?? Array.Empty<string>();
-                isValid2FA = _twoFactorService.VerifyBackupCode(backupCodes, request.BackupCode);
-                
-                // Remove used backup code
-                if (isValid2FA)
+                var backupCodes = user.BackupCodes?.Split(',', StringSplitOptions.RemoveEmptyEntries)
+                                  ?? Array.Empty<string>();
+                isValid2Fa = _twoFactorService.VerifyBackupCode(backupCodes, request.BackupCode);
+
+                if (isValid2Fa)
                 {
                     var newBackupCodes = backupCodes.Where(c => c != request.BackupCode).ToArray();
-                    user.BackupCodes = string.Join(",", newBackupCodes);
+                    user.BackupCodes = newBackupCodes.Length > 0 ? string.Join(",", newBackupCodes) : null;
                     await _context.SaveChangesAsync(cancellationToken);
                 }
             }
-            
-            if (!isValid2FA)
+
+            if (!isValid2Fa)
             {
                 await _auditService.LogAsync(new AuditEntry(
                     user.Id,
@@ -108,23 +118,19 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto
                     GetUserAgent(),
                     false,
                     "Invalid 2FA code"));
-                
+
                 throw new UnauthorizedException("Invalid 2FA code");
             }
         }
-        
-        // Generate tokens
+
         var tokens = await _jwtGenerator.GenerateTokensAsync(user);
-        
-        // Update user with refresh token
+
         user.RefreshToken = tokens.RefreshToken;
         user.RefreshTokenExpiry = tokens.RefreshTokenExpiry;
         await _context.SaveChangesAsync(cancellationToken);
-        
-        // Reset lockout attempts on successful login
+
         await _lockoutService.ResetAttemptsAsync(request.Email);
-        
-        // Log successful login
+
         await _auditService.LogAsync(new AuditEntry(
             user.Id,
             "LOGIN_SUCCESS",
@@ -135,9 +141,9 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto
             GetIpAddress(),
             GetUserAgent(),
             true));
-        
+
         _logger.LogInformation("User logged in: {Email} with role {Role}", user.Email, user.Role);
-        
+
         return new AuthResponseDto(
             tokens.AccessToken,
             tokens.RefreshToken,
@@ -152,7 +158,8 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto
                 user.DefaultMadhab,
                 user.Language));
     }
-    
-    private string GetIpAddress() => "0.0.0.0"; // Will be replaced with actual IP from HttpContext
-    private string GetUserAgent() => "Unknown"; // Will be replaced with actual User-Agent
+
+    private static string GetIpAddress() => "0.0.0.0";
+
+    private static string GetUserAgent() => "Unknown";
 }

@@ -6,45 +6,30 @@ public static class SecurityHeadersExtensions
     {
         app.Use(async (context, next) =>
         {
-            // HSTS
             if (context.Request.IsHttps)
             {
-                context.Response.Headers.Add("Strict-Transport-Security", "max-age=31536000; includeSubDomains; preload");
+                context.Response.Headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains; preload";
             }
-            
-            // X-Content-Type-Options
-            context.Response.Headers.Add("X-Content-Type-Options", "nosniff");
-            
-            // X-Frame-Options
-            context.Response.Headers.Add("X-Frame-Options", "DENY");
-            
-            // X-XSS-Protection
-            context.Response.Headers.Add("X-XSS-Protection", "1; mode=block");
-            
-            // Referrer-Policy
-            context.Response.Headers.Add("Referrer-Policy", "strict-origin-when-cross-origin");
-            
-            // Permissions-Policy
-            context.Response.Headers.Add("Permissions-Policy", 
-                "geolocation=(), microphone=(), camera=(), payment=()");
-            
-            // Content-Security-Policy
-            var csp = BuildCspPolicy();
-            context.Response.Headers.Add("Content-Security-Policy", csp);
-            
-            // Cache-Control for sensitive endpoints
+
+            context.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            context.Response.Headers["X-Frame-Options"] = "DENY";
+            context.Response.Headers["X-XSS-Protection"] = "1; mode=block";
+            context.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+            context.Response.Headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=(), payment=()";
+            context.Response.Headers["Content-Security-Policy"] = BuildCspPolicy();
+
             if (IsSensitiveEndpoint(context.Request.Path))
             {
-                context.Response.Headers.Add("Cache-Control", "no-store, no-cache, must-revalidate, private");
-                context.Response.Headers.Add("Pragma", "no-cache");
+                context.Response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate, private";
+                context.Response.Headers["Pragma"] = "no-cache";
             }
-            
+
             await next();
         });
-        
+
         return app;
     }
-    
+
     private static string BuildCspPolicy()
     {
         var policies = new List<string>
@@ -59,13 +44,13 @@ public static class SecurityHeadersExtensions
             "base-uri 'self'",
             "form-action 'self'"
         };
-        
+
         return string.Join("; ", policies);
     }
-    
+
     private static bool IsSensitiveEndpoint(PathString path)
     {
         var sensitivePaths = new[] { "/api/v1/auth", "/api/v1/cases" };
-        return sensitivePaths.Any(p => path.ToString().StartsWith(p));
+        return sensitivePaths.Any(p => path.ToString().StartsWith(p, StringComparison.OrdinalIgnoreCase));
     }
 }

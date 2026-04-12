@@ -44,9 +44,3 @@ public abstract class BaseApiController : ControllerBase
         return base.StatusCode(StatusCodes.Status403Forbidden, new ApiResponse<object>(false, null, message));
     }
 }
-
-public record ApiResponse<T>(
-    bool Success,
-    T? Data,
-    string Message,
-    Dictionary<string, string[]>? Errors = null);

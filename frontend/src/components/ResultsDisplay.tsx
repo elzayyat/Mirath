@@ -1,266 +1,237 @@
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { PieChart, Pie, Cell, BarChart, Bar, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer } from "recharts";
-import { Download, FileText, RefreshCw, ArrowLeft, CheckCircle, AlertCircle } from "lucide-react";
-import { formatCurrency } from "@/lib/utils";
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button } from '@/components/ui/button';
+import { ArrowLeft, RotateCcw, BookOpen, AlertTriangle, CheckCircle, Scale } from 'lucide-react';
+import type { CalculationResult, DeceasedInfo, Heir, Madhab } from '@/lib/inheritance';
+import SharesPieChart from '@/components/SharesPieChart';
+import SaveCaseButton from '@/components/SaveCaseButton';
+import CalculationSteps from '@/components/CalculationSteps';
+import PDFDownloadButton from '@/components/PDFDownloadButton';
 
-interface ResultsDisplayProps {
-  result: any;
-  deceased: any;
-  madhab: string;
+interface Props {
+  result: CalculationResult;
+  deceased: DeceasedInfo;
+  heirs: Heir[];
+  madhab: Madhab;
   onBack: () => void;
   onReset: () => void;
 }
 
-const COLORS = ["#d4af37", "#0a2e36", "#1a5a5a", "#2a7a7a", "#3a9a9a", "#c5a028", "#b89020"];
+const madhabLabels: Record<Madhab, string> = {
+  general: 'General / Majority',
+  hanafi: 'Hanafi',
+  shafii: "Shafi'i",
+  maliki: 'Maliki',
+  hanbali: 'Hanbali',
+};
 
-const ResultsDisplay = ({ result, deceased, madhab, onBack, onReset }: ResultsDisplayProps) => {
-  const { shares, steps, netEstate, isAwlApplied, isRaddApplied } = result;
+const shareTypeLabels: Record<string, { label: string; className: string }> = {
+  fard: { label: 'Fard (فرض)', className: 'bg-primary/10 text-primary border-primary/20' },
+  asaba: { label: 'Asaba (عصبة)', className: 'bg-accent/10 text-accent border-accent/20' },
+  fard_asaba: { label: 'Fard + Asaba', className: 'bg-primary/10 text-primary border-primary/20' },
+  blocked: { label: 'Blocked (محجوب)', className: 'bg-muted text-muted-foreground' },
+};
 
-  // Prepare chart data
-  const chartData = shares.map((share: any) => ({
-    name: share.heirName,
-    value: share.amount,
-    percentage: share.percentage,
-  }));
+const fmt = (n: number) => n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const madhabNames: Record<string, string> = {
-    general: "General / Majority View (الرأي العام)",
-    hanafi: "Hanafi (حنفي)",
-    shafii: "Shafi'i (شافعي)",
-    maliki: "Maliki (مالكي)",
-    hanbali: "Hanbali (حنبلية)",
-  };
+const ResultsDisplay = ({ result, deceased, heirs, madhab, onBack, onReset }: Props) => {
+  const activeShares = result.shares.filter(s => !s.blocked);
+  const blockedShares = result.shares.filter(s => s.blocked);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Header */}
-      <Card className="border-gold/20 shadow-lg">
-        <CardContent className="pt-6">
-          <div className="flex flex-wrap justify-between items-center gap-4">
-            <div>
-              <h2 className="text-2xl font-bold">Inheritance Distribution</h2>
-              <p className="text-muted-foreground">
-                Deceased: {deceased.name || "Unknown"} | Madhab: {madhabNames[madhab]}
-              </p>
-            </div>
-            <div className="flex gap-2">
-              <Button variant="outline" onClick={onBack}>
-                <ArrowLeft className="w-4 h-4 mr-2" />
-                Edit
-              </Button>
-              <Button variant="outline" onClick={onReset}>
-                <RefreshCw className="w-4 h-4 mr-2" />
-                New Case
-              </Button>
-              <Button variant="gold">
-                <Download className="w-4 h-4 mr-2" />
-                PDF Report
-              </Button>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Summary Cards */}
-      <div className="grid md:grid-cols-4 gap-4">
-        <Card className="border-gold/20">
-          <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Net Estate</p>
-            <p className="text-2xl font-bold text-gold">{formatCurrency(netEstate)}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-gold/20">
-          <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Total Heirs</p>
-            <p className="text-2xl font-bold text-emerald-dark">{shares.length}</p>
-          </CardContent>
-        </Card>
-        <Card className="border-gold/20">
-          <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Status</p>
-            <div className="flex items-center gap-2">
-              {isAwlApplied && (
-                <span className="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded">Awl Applied</span>
-              )}
-              {isRaddApplied && (
-                <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">Radd Applied</span>
-              )}
-              {!isAwlApplied && !isRaddApplied && (
-                <span className="text-xs bg-green-100 text-green-700 px-2 py-1 rounded">Standard Distribution</span>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-gold/20">
-          <CardContent className="pt-4">
-            <p className="text-sm text-muted-foreground">Madhab</p>
-            <p className="text-lg font-semibold">{madhabNames[madhab]}</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Charts and Table */}
-      <Tabs defaultValue="table" className="w-full">
-        <TabsList className="grid w-full max-w-md grid-cols-3">
-          <TabsTrigger value="table">Table</TabsTrigger>
-          <TabsTrigger value="pie">Pie Chart</TabsTrigger>
-          <TabsTrigger value="bar">Bar Chart</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="table" className="mt-4">
-          <Card className="border-gold/20">
-            <CardHeader>
-              <CardTitle>Distribution Details</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b border-gold/20">
-                      <th className="text-left py-3 px-2">Heir</th>
-                      <th className="text-left py-3 px-2">Type</th>
-                      <th className="text-right py-3 px-2">Fraction</th>
-                      <th className="text-right py-3 px-2">Percentage</th>
-                      <th className="text-right py-3 px-2">Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {shares.map((share: any, index: number) => (
-                      <tr key={index} className="border-b border-border">
-                        <td className="py-3 px-2 font-medium">{share.heirName}</td>
-                        <td className="py-3 px-2 text-muted-foreground">{share.shareType}</td>
-                        <td className="py-3 px-2 text-right font-arabic">{share.fraction}</td>
-                        <td className="py-3 px-2 text-right">{(share.percentage * 100).toFixed(2)}%</td>
-                        <td className="py-3 px-2 text-right font-semibold text-gold">
-                          {formatCurrency(share.amount)}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                  <tfoot>
-                    <tr className="border-t-2 border-gold/20">
-                      <td colSpan={4} className="py-3 px-2 text-right font-bold">Total</td>
-                      <td className="py-3 px-2 text-right font-bold text-gold">
-                        {formatCurrency(shares.reduce((sum: number, s: any) => sum + s.amount, 0))}
-                      </td>
-                    </tr>
-                  </tfoot>
-                </table>
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="pie" className="mt-4">
-          <Card className="border-gold/20">
-            <CardHeader>
-              <CardTitle>Distribution Chart</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={400}>
-                <PieChart>
-                  <Pie
-                    data={chartData}
-                    cx="50%"
-                    cy="50%"
-                    labelLine={false}
-                    label={({ name, percent }) => `${name}: ${(percent * 100).toFixed(1)}%`}
-                    outerRadius={150}
-                    fill="#8884d8"
-                    dataKey="value"
-                  >
-                    {chartData.map((entry: any, index: number) => (
-                      <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                    ))}
-                  </Pie>
-                  <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                </PieChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </TabsContent>
-
-        <TabsContent value="bar" className="mt-4">
-          <Card className="border-gold/20">
-            <CardHeader>
-              <CardTitle>Distribution Bar Chart</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <ResponsiveContainer width="100%" height={400}>
-                <BarChart data={chartData}>
-                  <XAxis dataKey="name" />
-                  <YAxis tickFormatter={(value) => formatCurrency(value)} />
-                  <Tooltip formatter={(value: number) => formatCurrency(value)} />
-                  <Legend />
-                  <Bar dataKey="value" fill="#d4af37" radius={[8, 8, 0, 0]} />
-                </BarChart>
-              </ResponsiveContainer>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
-
-      {/* Step by Step Explanation */}
-      <Card className="border-gold/20">
+    <div className="space-y-6">
+      {/* Summary */}
+      <Card>
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileText className="w-5 h-5 text-gold" />
-            Step-by-Step Explanation
+          <CardTitle className="font-arabic text-2xl flex items-center gap-3">
+            Inheritance Results
+            <span className="text-accent text-base font-normal">نتائج الميراث</span>
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {steps.map((step: any, index: number) => (
-              <div key={index} className="flex gap-3 p-3 bg-muted/30 rounded-lg">
-                <div className="w-8 h-8 gold-gradient rounded-full flex items-center justify-center text-emerald-dark font-bold text-sm shrink-0">
-                  {step.stepOrder}
-                </div>
-                <div>
-                  <h4 className="font-semibold">{step.title}</h4>
-                  <p className="text-sm text-muted-foreground mt-1">{step.description}</p>
-                  {step.beforeValue !== undefined && step.afterValue !== undefined && (
-                    <div className="flex gap-4 mt-2 text-xs">
-                      <span className="text-muted-foreground">Before: {step.beforeValue}</span>
-                      <span className="text-gold">→</span>
-                      <span className="text-emerald-dark">After: {step.afterValue}</span>
-                    </div>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Quranic References */}
-      <Card className="border-gold/20 bg-emerald-dark/5">
-        <CardContent className="pt-6">
-          <div className="flex items-start gap-3">
-            <CheckCircle className="w-5 h-5 text-gold shrink-0 mt-0.5" />
-            <div>
-              <p className="text-sm font-arabic text-right mb-2">
-                {`{يُوصِيكُمُ ٱللَّهُ فِىٓ أَوْلَـٰدِكُمْ ۖ لِلذَّكَرِ مِثْلُ حَظِّ ٱلْأُنثَيَيْنِ ۚ}`}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                Quran 4:11 - Allah instructs you concerning your children: for the male, what is equal to the share of two females.
-              </p>
+          <div className="grid sm:grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+            <div className="p-4 rounded-lg bg-muted">
+              <p className="text-xs text-muted-foreground">Total Estate</p>
+              <p className="text-lg font-semibold text-foreground">{fmt(deceased.totalEstate)}</p>
+            </div>
+            <div className="p-4 rounded-lg bg-muted">
+              <p className="text-xs text-muted-foreground">Deductions</p>
+              <p className="text-lg font-semibold text-foreground">{fmt(deceased.debts + deceased.funeralExpenses + deceased.bequests)}</p>
+            </div>
+            <div className="p-4 rounded-lg emerald-gradient">
+              <p className="text-xs text-primary-foreground/70">Distributable</p>
+              <p className="text-lg font-semibold text-primary-foreground">{fmt(result.distributableEstate)}</p>
+            </div>
+            <div className="p-4 rounded-lg bg-muted">
+              <p className="text-xs text-muted-foreground">Madhab</p>
+              <p className="text-lg font-semibold text-foreground">{madhabLabels[madhab]}</p>
             </div>
           </div>
+
+          {/* Special case badge */}
+          {result.specialCase && (
+            <div className="mb-4 p-3 rounded-lg bg-primary/10 border border-primary/20">
+              <div className="flex items-center gap-2">
+                <Scale className="w-4 h-4 text-primary" />
+                <p className="text-sm font-medium text-foreground">{result.specialCase}</p>
+              </div>
+              {result.specialCaseAr && (
+                <p className="text-xs text-muted-foreground font-arabic mt-1" dir="rtl">{result.specialCaseAr}</p>
+              )}
+            </div>
+          )}
+
+          {/* Notes */}
+          {result.notes.length > 0 && (
+            <div className="mb-6 space-y-2">
+              {result.notes.map((note, i) => (
+                <div key={i} className="flex items-start gap-2 p-3 rounded-lg bg-accent/10 border border-accent/20">
+                  <AlertTriangle className="w-4 h-4 text-accent mt-0.5 flex-shrink-0" />
+                  <div>
+                    <p className="text-sm text-foreground">{note}</p>
+                    {result.notesAr?.[i] && (
+                      <p className="text-xs text-muted-foreground font-arabic mt-1" dir="rtl">{result.notesAr[i]}</p>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {(result.awlApplied || result.raddApplied) && (
+            <div className="flex gap-2 mb-6">
+              {result.awlApplied && (
+                <span className="px-3 py-1 rounded-full text-xs font-medium bg-destructive/10 text-destructive border border-destructive/20">
+                  Awl (عول) Applied
+                </span>
+              )}
+              {result.raddApplied && (
+                <span className="px-3 py-1 rounded-full text-xs font-medium bg-accent/10 text-accent border border-accent/20">
+                  Radd (رد) Applied
+                </span>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
-      {/* Action Buttons */}
-      <div className="flex flex-wrap gap-4 justify-center">
-        <Button variant="gold" size="lg">
-          <Download className="w-4 h-4 mr-2" />
-          Download PDF Certificate
+      {/* Step-by-step Explanation */}
+      {result.steps && result.steps.length > 0 && (
+        <CalculationSteps steps={result.steps} />
+      )}
+
+      {/* Pie Chart */}
+      <SharesPieChart shares={result.shares} distributableEstate={result.distributableEstate} />
+
+      {/* Active Shares */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="font-arabic text-xl flex items-center gap-2">
+            <CheckCircle className="w-5 h-5 text-primary" />
+            Heir Shares
+            <span className="text-accent text-sm font-normal">أنصبة الورثة</span>
+          </CardTitle>
+        </CardHeader>
+        <CardContent>
+          <div className="space-y-3">
+            {activeShares.map((share, i) => {
+              const percentage = result.distributableEstate > 0 ? (share.amount / result.distributableEstate) * 100 : 0;
+              const typeInfo = shareTypeLabels[share.shareType] || shareTypeLabels.fard;
+              return (
+                <div key={i} className="p-4 rounded-lg border border-border hover:border-accent/30 transition-colors">
+                  <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-2">
+                      <span className="font-semibold text-foreground">{share.heir.name}</span>
+                      {share.heir.count > 1 && (
+                        <span className="text-muted-foreground text-sm">×{share.heir.count}</span>
+                      )}
+                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-medium border ${typeInfo.className}`}>
+                        {typeInfo.label}
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-semibold text-foreground">{fmt(share.amount)}</p>
+                      {share.heir.count > 1 && (
+                        <p className="text-xs text-muted-foreground">({fmt(share.amount / share.heir.count)} each)</p>
+                      )}
+                    </div>
+                  </div>
+                  {/* Progress bar */}
+                  <div className="w-full bg-muted rounded-full h-2 mb-2">
+                    <div
+                      className="h-2 rounded-full emerald-gradient transition-all"
+                      style={{ width: `${Math.min(percentage, 100)}%` }}
+                    />
+                  </div>
+                  <div className="flex items-start justify-between text-xs gap-4">
+                    <div className="max-w-[60%]">
+                      <p className="text-muted-foreground">{share.explanation}</p>
+                      {share.explanationAr && (
+                        <p className="text-muted-foreground font-arabic text-right mt-1" dir="rtl">{share.explanationAr}</p>
+                      )}
+                    </div>
+                    <div className="text-right flex-shrink-0">
+                      <p className="text-accent font-medium">{percentage.toFixed(1)}% — {share.fraction}</p>
+                      {share.quranicRef && (
+                        <p className="text-muted-foreground flex items-center gap-1 mt-0.5 justify-end">
+                          <BookOpen className="w-3 h-3" />
+                          {share.quranicRef}
+                        </p>
+                      )}
+                      {share.quranicText && (
+                        <p className="text-muted-foreground font-arabic text-[10px] mt-0.5" dir="rtl">{share.quranicText}</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* Blocked Heirs */}
+      {blockedShares.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-arabic text-xl flex items-center gap-2">
+              <AlertTriangle className="w-5 h-5 text-muted-foreground" />
+              Blocked Heirs (Hajb)
+              <span className="text-muted-foreground text-sm font-normal">المحجوبون</span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {blockedShares.map((share, i) => (
+                <div key={i} className="p-3 rounded-lg bg-muted/50 border border-border">
+                  <div className="flex items-center justify-between">
+                    <span className="font-medium text-muted-foreground">{share.heir.name}</span>
+                    <span className="text-xs text-muted-foreground">{share.blockReason}</span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1">{share.explanation}</p>
+                  {share.blockReasonAr && (
+                    <p className="text-xs text-muted-foreground font-arabic mt-0.5" dir="rtl">{share.blockReasonAr}</p>
+                  )}
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Actions */}
+      <div className="flex flex-wrap justify-between items-center gap-2">
+        <Button variant="outline" onClick={onBack}>
+          <ArrowLeft className="w-4 h-4 mr-2" />
+          Edit Heirs
         </Button>
-        <Button variant="outline" size="lg">
-          <Share2 className="w-4 h-4 mr-2" />
-          Share Results
-        </Button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <PDFDownloadButton result={result} deceased={deceased} heirs={heirs} madhab={madhab} />
+          <SaveCaseButton deceased={deceased} heirs={heirs} madhab={madhab} result={result} />
+          <Button onClick={onReset} className="gold-gradient text-emerald-dark font-semibold hover:opacity-90">
+            <RotateCcw className="w-4 h-4 mr-2" />
+            New Calculation
+          </Button>
+        </div>
       </div>
     </div>
   );

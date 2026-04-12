@@ -109,3 +109,83 @@ public static class Base32Encoding
         throw new ArgumentException("Invalid value");
     }
 }
+
+public class TwoFactorService : ITwoFactorService
+{
+    private readonly ILogger<TwoFactorService> _logger;
+
+    public TwoFactorService(ILogger<TwoFactorService> logger)
+    {
+        _logger = logger;
+    }
+
+    public TwoFactorSetupResult GenerateSetupCode(string email)
+    {
+        var secretBytes = RandomNumberGenerator.GetBytes(20);
+        var secret = Base32Encoding.ToString(secretBytes);
+        const string issuer = "Mirath";
+        var otpauthUrl =
+            $"otpauth://totp/{Uri.EscapeDataString(issuer)}:{Uri.EscapeDataString(email)}?secret={secret}&issuer={Uri.EscapeDataString(issuer)}";
+
+        using var qrGenerator = new QRCodeGenerator();
+        using var qrCodeData = qrGenerator.CreateQrCode(otpauthUrl, QRCodeGenerator.ECCLevel.Q);
+        using var qrCode = new PngByteQRCode(qrCodeData);
+        var png = qrCode.GetGraphic(20);
+        var qrUrl = "data:image/png;base64," + Convert.ToBase64String(png);
+
+        return new TwoFactorSetupResult(secret, qrUrl, secret);
+    }
+
+    public bool VerifyCode(string secretKey, string code)
+    {
+        if (string.IsNullOrEmpty(secretKey) || string.IsNullOrEmpty(code) || code.Length != 6)
+            return false;
+
+        try
+        {
+            var keyBytes = Base32Encoding.ToBytes(secretKey.ToUpperInvariant());
+            var unixSeconds = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+            var step = unixSeconds / 30;
+
+            for (var w = -1L; w <= 1; w++)
+            {
+                if (GenerateTotp(keyBytes, step + w) == code)
+                    return true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "2FA verification failed");
+        }
+
+        return false;
+    }
+
+    private static string GenerateTotp(byte[] key, long counter)
+    {
+        var counterBytes = BitConverter.GetBytes(counter);
+        if (BitConverter.IsLittleEndian)
+            Array.Reverse(counterBytes);
+
+        using var hmac = new HMACSHA1(key);
+        var hash = hmac.ComputeHash(counterBytes);
+        var offset = hash[^1] & 0x0f;
+        var binary = ((hash[offset] & 0x7f) << 24)
+            | (hash[offset + 1] << 16)
+            | (hash[offset + 2] << 8)
+            | hash[offset + 3];
+        var otp = binary % 1_000_000;
+        return otp.ToString("D6");
+    }
+
+    public string GenerateBackupCodes(int count = 10)
+    {
+        var codes = new string[count];
+        for (var i = 0; i < count; i++)
+            codes[i] = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)).ToLowerInvariant();
+        return string.Join(",", codes);
+    }
+
+    public bool VerifyBackupCode(string[] backupCodes, string providedCode) =>
+        backupCodes.Any(c => string.Equals(c, providedCode, StringComparison.OrdinalIgnoreCase));
+}

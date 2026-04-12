@@ -1,5 +1,6 @@
 using System.Text.Json;
-using Mirath.Shared.Entities;
+using Microsoft.EntityFrameworkCore;
+using Mirath.Domain.Entities;
 using Mirath.Infrastructure.Persistence;
 
 namespace Mirath.Infrastructure.Security;

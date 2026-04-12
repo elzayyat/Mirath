@@ -24,26 +24,32 @@ public class RateLimitingMiddleware
         var now = DateTime.UtcNow;
         var clientLimit = _clients.GetOrAdd(key, new ClientRateLimit());
         
+        var rateLimited = false;
         lock (clientLimit)
         {
             if (clientLimit.Requests.Count >= 100 && clientLimit.Requests.Last() > now.AddMinutes(-1))
             {
-                _logger.LogWarning("Rate limit exceeded for client {ClientId} on {Endpoint}", clientId, endpoint);
-                context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-                await context.Response.WriteAsJsonAsync(new
-                {
-                    error = "Rate limit exceeded",
-                    retryAfter = 60,
-                    message = "Too many requests. Please try again later."
-                });
-                return;
+                rateLimited = true;
             }
-            
-            clientLimit.Requests.Add(now);
-            if (clientLimit.Requests.Count > 100)
+            else
             {
-                clientLimit.Requests.RemoveAt(0);
+                clientLimit.Requests.Add(now);
+                if (clientLimit.Requests.Count > 100)
+                    clientLimit.Requests.RemoveAt(0);
             }
+        }
+
+        if (rateLimited)
+        {
+            _logger.LogWarning("Rate limit exceeded for client {ClientId} on {Endpoint}", clientId, endpoint);
+            context.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+            await context.Response.WriteAsJsonAsync(new
+            {
+                error = "Rate limit exceeded",
+                retryAfter = 60,
+                message = "Too many requests. Please try again later."
+            });
+            return;
         }
         
         await _next(context);

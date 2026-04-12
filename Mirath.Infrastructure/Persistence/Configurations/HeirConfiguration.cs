@@ -1,6 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Mirath.Shared.Entities;
+using Mirath.Domain.Entities;
 using Mirath.Shared.Enums;
 
 namespace Mirath.Infrastructure.Persistence.Configurations;
@@ -13,17 +13,8 @@ public class HeirConfiguration : IEntityTypeConfiguration<Heir>
 
         builder.Property(h => h.Type)
             .HasConversion(
-                v => v.ToString(), // Convert HeirType to string for storage
-                v =>
-                {
-                    if (!Enum.TryParse<HeirType>(v, out var result))
-                    {
-                        Console.WriteLine($"Invalid HeirType value encountered: {v}");
-                        throw new InvalidOperationException($"Invalid HeirType value: {v}");
-                    }
-                    return result;
-                }
-            )
+                v => v.ToString(),
+                v => Enum.Parse<HeirType>(v))
             .IsRequired();
 
         builder.Property(h => h.Name)

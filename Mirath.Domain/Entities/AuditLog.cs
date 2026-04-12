@@ -12,4 +12,6 @@ public class AuditLog
     public string? IpAddress { get; set; }
     public string? UserAgent { get; set; }
     public DateTime Timestamp { get; set; } = DateTime.UtcNow;
+    public bool Success { get; set; } = true;
+    public string? ErrorMessage { get; set; }
 }

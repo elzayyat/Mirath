@@ -1,6 +1,14 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Mirath.Domain.Entities;
+
 namespace Mirath.Infrastructure.Persistence.Configurations;
 
-public class CalculationConfiguration
+public class CalculationConfiguration : IEntityTypeConfiguration<Calculation>
 {
-    // Placeholder for CalculationConfiguration.
+    public void Configure(EntityTypeBuilder<Calculation> builder)
+    {
+        builder.ToTable("Calculations");
+        builder.HasKey(c => c.Id);
+    }
 }

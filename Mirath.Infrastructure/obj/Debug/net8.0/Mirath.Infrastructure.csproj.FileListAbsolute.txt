@@ -45,3 +45,4 @@ C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Infrastructure\obj\Debug\net8.0\
 C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Infrastructure\obj\Debug\net8.0\refint\Mirath.Infrastructure.dll
 C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Infrastructure\obj\Debug\net8.0\Mirath.Infrastructure.pdb
 C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Infrastructure\obj\Debug\net8.0\ref\Mirath.Infrastructure.dll
+C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Infrastructure\obj\Debug\net8.0\Mirath.Infrastructure.sourcelink.json

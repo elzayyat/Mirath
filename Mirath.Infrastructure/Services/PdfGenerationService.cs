@@ -74,7 +74,7 @@ public class PdfGenerationService : IPdfGenerationService
         
         var qrCodeImage = GenerateQrCode(data.VerificationCode);
         
-        var document = Document.Create(container =>
+        var document = QuestPdfDocument.Create(container =>
         {
             container.Page(page =>
             {
@@ -130,11 +130,11 @@ public class PdfGenerationService : IPdfGenerationService
                         
                         table.Header(header =>
                         {
-                            header.Cell().Text("Heir").Bold().Background("#d4af37");
-                            header.Cell().Text("Relationship").Bold().Background("#d4af37");
-                            header.Cell().Text("Fraction").Bold().Background("#d4af37");
-                            header.Cell().Text("Percentage").Bold().Background("#d4af37");
-                            header.Cell().Text("Amount").Bold().Background("#d4af37");
+                            header.Cell().Background("#d4af37").Text("Heir").Bold();
+                            header.Cell().Background("#d4af37").Text("Relationship").Bold();
+                            header.Cell().Background("#d4af37").Text("Fraction").Bold();
+                            header.Cell().Background("#d4af37").Text("Percentage").Bold();
+                            header.Cell().Background("#d4af37").Text("Amount").Bold();
                         });
                         
                         foreach (var heir in data.Heirs)
@@ -180,7 +180,7 @@ public class PdfGenerationService : IPdfGenerationService
     
     public async Task<byte[]> GenerateDivisionAgreementAsync(DivisionAgreementData data)
     {
-        var document = Document.Create(container =>
+        var document = QuestPdfDocument.Create(container =>
         {
             container.Page(page =>
             {
@@ -270,7 +270,7 @@ public class PdfGenerationService : IPdfGenerationService
     
     public async Task<byte[]> GenerateEstateInventoryAsync(EstateInventoryData data)
     {
-        var document = Document.Create(container =>
+        var document = QuestPdfDocument.Create(container =>
         {
             container.Page(page =>
             {

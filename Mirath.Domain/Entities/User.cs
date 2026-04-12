@@ -13,6 +13,7 @@ public class User
     public bool IsEmailVerified { get; set; }
     public bool IsTwoFactorEnabled { get; set; }
     public string? TwoFactorSecret { get; set; }
+    public string? BackupCodes { get; set; }
     public string? RefreshToken { get; set; }
     public DateTime? RefreshTokenExpiry { get; set; }
     public Madhab DefaultMadhab { get; set; } = Madhab.General;

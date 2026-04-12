@@ -1,8 +1,9 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using System.Runtime.CompilerServices;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using Mirath.Shared.Entities;
 using Mirath.Infrastructure.Persistence;
 
 namespace Mirath.Infrastructure.Services;
@@ -102,8 +103,11 @@ public class AIAssistantService : IAIAssistantService
         // Extract citations from response
         var citations = ExtractCitations(response);
         
-        // Save to database
-        await SaveChatHistoryAsync(request.UserId, request.CaseId, request.Query, response, cancellationToken);
+        // Save to database for authenticated users only
+        if (request.UserId != Guid.Empty)
+        {
+            await SaveChatHistoryAsync(request.UserId, request.CaseId, request.Query, response, cancellationToken);
+        }
         
         return new AIResponse(
             CleanResponse(response),
@@ -114,7 +118,7 @@ public class AIAssistantService : IAIAssistantService
     
     public async IAsyncEnumerable<string> AskQuestionStreamingAsync(
         AIRequest request,
-        CancellationToken cancellationToken = default)
+        [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         var systemPrompt = BuildSystemPrompt(request.CaseId);
         
@@ -211,7 +215,7 @@ Guidelines:
     
     private async IAsyncEnumerable<string> CallOpenAIStreamingAsync(
         List<ChatMessage> messages,
-        CancellationToken cancellationToken)
+        [EnumeratorCancellation] CancellationToken cancellationToken)
     {
         var requestBody = new
         {
@@ -246,16 +250,21 @@ Guidelines:
             var data = line.Substring(6);
             if (data == "[DONE]") break;
             
+            string? contentChunk = null;
             try
             {
                 var chunk = JsonSerializer.Deserialize<OpenAIStreamChunk>(data);
-                var contentChunk = chunk?.Choices?.FirstOrDefault()?.Delta?.Content;
-                if (!string.IsNullOrEmpty(contentChunk))
-                {
-                    yield return contentChunk;
-                }
+                contentChunk = chunk?.Choices?.FirstOrDefault()?.Delta?.Content;
             }
-            catch { }
+            catch
+            {
+                // ignore malformed stream lines
+            }
+
+            if (!string.IsNullOrEmpty(contentChunk))
+            {
+                yield return contentChunk;
+            }
         }
     }
     
@@ -393,7 +402,7 @@ Guidelines:
             Timestamp = DateTime.UtcNow
         };
         
-        await _dbContext.ChatHistories.AddRangeAsync(userQuestion, aiResponse, cancellationToken);
+        await _dbContext.ChatHistories.AddRangeAsync(new[] { userQuestion, aiResponse }, cancellationToken);
         await _dbContext.SaveChangesAsync(cancellationToken);
     }
     

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Mirath.Application.Features.Calculation.DTOs;
 
 namespace Mirath.API.Hubs;
 

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Mirath.Application.Common.Models;
 using Mirath.Application.Features.Auth.Commands;
 using Mirath.Application.Features.Auth.DTOs;
 using Mirath.Application.Features.Auth.Queries;
@@ -65,7 +66,7 @@ public class AuthController : BaseApiController
         {
             await _mediator.Send(new LogoutCommand(Guid.Parse(userId)));
         }
-        return Ok(new { message = "Logged out successfully" });
+        return new OkObjectResult(new { message = "Logged out successfully" });
     }
     
     /// <summary>
@@ -76,7 +77,7 @@ public class AuthController : BaseApiController
     public async Task<IActionResult> VerifyEmail([FromBody] VerifyEmailCommand command)
     {
         await _mediator.Send(command);
-        return Ok(new { message = "Email verified successfully" });
+        return new OkObjectResult(new { message = "Email verified successfully" });
     }
     
     /// <summary>
@@ -87,7 +88,7 @@ public class AuthController : BaseApiController
     public async Task<IActionResult> ForgotPassword([FromBody] ForgotPasswordCommand command)
     {
         await _mediator.Send(command);
-        return Ok(new { message = "If the email exists, a reset link has been sent" });
+        return new OkObjectResult(new { message = "If the email exists, a reset link has been sent" });
     }
     
     /// <summary>
@@ -98,7 +99,7 @@ public class AuthController : BaseApiController
     public async Task<IActionResult> ResetPassword([FromBody] ResetPasswordCommand command)
     {
         await _mediator.Send(command);
-        return Ok(new { message = "Password reset successfully" });
+        return new OkObjectResult(new { message = "Password reset successfully" });
     }
     
     /// <summary>
@@ -122,7 +123,7 @@ public class AuthController : BaseApiController
     {
         var userId = Guid.Parse(User.FindFirst("userId")?.Value ?? throw new UnauthorizedAccessException());
         await _mediator.Send(command with { UserId = userId });
-        return Ok(new { message = "2FA enabled successfully" });
+        return new OkObjectResult(new { message = "2FA enabled successfully" });
     }
     
     /// <summary>

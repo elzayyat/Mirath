@@ -1,0 +1,14 @@
+node_modules/
+frontend/node_modules/
+mirath-frontend/node_modules/
+**/bin/
+**/obj/
+frontend/dist/
+mirath-frontend/dist/
+Mirath.API/logs/
+*.db
+*.db-shm
+*.db-wal
+.env
+frontend/.env
+mirath-frontend/.env

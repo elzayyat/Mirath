@@ -13,3 +13,4 @@ C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Domain\obj\Debug\net8.0\Mirath.D
 C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Domain\obj\Debug\net8.0\refint\Mirath.Domain.dll
 C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Domain\obj\Debug\net8.0\Mirath.Domain.pdb
 C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Domain\obj\Debug\net8.0\ref\Mirath.Domain.dll
+C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Domain\obj\Debug\net8.0\Mirath.Domain.sourcelink.json

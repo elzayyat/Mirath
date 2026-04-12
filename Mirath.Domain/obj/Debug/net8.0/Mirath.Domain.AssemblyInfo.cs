@@ -13,7 +13,7 @@ using System.Reflection;
 [assembly: System.Reflection.AssemblyCompanyAttribute("Mirath.Domain")]
 [assembly: System.Reflection.AssemblyConfigurationAttribute("Debug")]
 [assembly: System.Reflection.AssemblyFileVersionAttribute("1.0.0.0")]
-[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0")]
+[assembly: System.Reflection.AssemblyInformationalVersionAttribute("1.0.0+d59c7c90ba04d5e02f98e3ef62192766cf92eef4")]
 [assembly: System.Reflection.AssemblyProductAttribute("Mirath.Domain")]
 [assembly: System.Reflection.AssemblyTitleAttribute("Mirath.Domain")]
 [assembly: System.Reflection.AssemblyVersionAttribute("1.0.0.0")]

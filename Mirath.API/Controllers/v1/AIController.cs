@@ -2,32 +2,33 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Mirath.Application.Features.AI.Commands;
 using Mirath.Application.Features.AI.DTOs;
+using Mirath.Infrastructure.Services;
 using MediatR;
 
 namespace Mirath.API.Controllers.v1;
 
-[Authorize]
 [ApiController]
 [Route("api/v1/[controller]")]
 public class AIController : BaseApiController
 {
     private readonly IMediator _mediator;
     private readonly IAIAssistantService _aiService;
-    
+
     public AIController(IMediator mediator, IAIAssistantService aiService)
     {
         _mediator = mediator;
         _aiService = aiService;
     }
-    
+
     [HttpPost("ask")]
+    [AllowAnonymous]
     [ProducesResponseType(typeof(AIResponseDto), 200)]
     public async Task<ActionResult<AIResponseDto>> AskQuestion([FromBody] AskAICommand command)
     {
-        var userId = GetUserId();
+        var userId = GetOptionalUserId();
         var request = new AIRequest(command.Query, userId, command.CaseId);
         var response = await _aiService.AskQuestionAsync(request);
-        
+
         return Ok(new AIResponseDto
         {
             Answer = response.Answer,
@@ -47,25 +48,27 @@ public class AIController : BaseApiController
             }).ToList()
         });
     }
-    
+
     [HttpPost("ask-stream")]
+    [AllowAnonymous]
     public async IAsyncEnumerable<string> AskQuestionStreaming([FromBody] AskAICommand command)
     {
-        var userId = GetUserId();
+        var userId = GetOptionalUserId();
         var request = new AIRequest(command.Query, userId, command.CaseId);
-        
+
         await foreach (var chunk in _aiService.AskQuestionStreamingAsync(request))
         {
             yield return chunk;
         }
     }
-    
+
     [HttpGet("history")]
+    [Authorize]
     public async Task<ActionResult<List<ChatMessageDto>>> GetHistory([FromQuery] Guid? caseId = null)
     {
-        var userId = GetUserId();
+        var userId = GetRequiredUserId();
         var history = await _aiService.GetChatHistoryAsync(userId, caseId);
-        
+
         return Ok(history.Select(h => new ChatMessageDto
         {
             Role = h.Role,
@@ -73,18 +76,19 @@ public class AIController : BaseApiController
             Timestamp = h.Timestamp
         }).ToList());
     }
-    
+
     [HttpDelete("history")]
+    [Authorize]
     public async Task<IActionResult> ClearHistory([FromQuery] Guid? caseId = null)
     {
-        var userId = GetUserId();
+        var userId = GetRequiredUserId();
         await _aiService.ClearChatHistoryAsync(userId, caseId);
-        return Ok(new { message = "Chat history cleared" });
+        return new OkObjectResult(new { message = "Chat history cleared" });
     }
-    
+
     [HttpGet("quick-questions")]
     [AllowAnonymous]
-    public async Task<ActionResult<List<QuickQuestionDto>>> GetQuickQuestions()
+    public ActionResult<List<QuickQuestionDto>> GetQuickQuestions()
     {
         var questions = new List<QuickQuestionDto>
         {
@@ -99,15 +103,21 @@ public class AIController : BaseApiController
             new() { Id = "q9", Question = "How are debts handled?", QuestionAr = "كيف يتم التعامل مع الديون؟", Category = "estate" },
             new() { Id = "q10", Question = "What is the maximum bequest?", QuestionAr = "ما هو الحد الأقصى للوصية؟", Category = "estate" }
         };
-        
+
         return Ok(questions);
     }
-    
-    private Guid GetUserId()
+
+    private Guid GetRequiredUserId()
     {
         var userIdClaim = User.FindFirst("userId")?.Value;
         if (string.IsNullOrEmpty(userIdClaim))
             throw new UnauthorizedAccessException();
         return Guid.Parse(userIdClaim);
+    }
+
+    private Guid GetOptionalUserId()
+    {
+        var userIdClaim = User.FindFirst("userId")?.Value;
+        return Guid.TryParse(userIdClaim, out var userId) ? userId : Guid.Empty;
     }
 }
