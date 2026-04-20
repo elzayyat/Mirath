@@ -1,73 +1,148 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import { supabase, isSupabaseConfigured } from '@/integrations/supabase/client';
-import type { User, Session } from '@supabase/supabase-js';
+import { api } from '@/lib/api';
+
+export type UserRole = 'EndUser' | 'Lawyer' | 'Admin';
+export type AccountStatus = 'PendingVerification' | 'Active' | 'Suspended' | 'Locked' | 'Deactivated';
+export type AuthProvider = 'EmailPassword' | 'Google';
+export type SubscriptionPlanType = 'NormalUser' | 'Lawyer' | 'Admin';
+export type SubscriptionStatus = 'Pending' | 'Active' | 'Suspended' | 'Cancelled' | 'Expired';
+
+export interface SubscriptionSummary {
+  subscriptionId: string | null;
+  planType: SubscriptionPlanType | null;
+  planName: string | null;
+  status: SubscriptionStatus | null;
+  casesUsedThisPeriod: number;
+  monthlyCaseLimit: number;
+  usagePeriodEnd: string | null;
+  hasAdvancedCalculator: boolean;
+  hasPdfExports: boolean;
+  hasPrioritySupport: boolean;
+  hasClientManagement: boolean;
+  hasAdminAccess: boolean;
+}
+
+export interface AuthUser {
+  id: string;
+  email: string;
+  fullName: string;
+  role: UserRole;
+  status: AccountStatus;
+  authProvider: AuthProvider;
+  isEmailVerified: boolean;
+  isTwoFactorEnabled: boolean;
+  defaultMadhab: string;
+  language: string;
+  subscription: SubscriptionSummary | null;
+}
+
+interface AuthResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: string;
+  user: AuthUser;
+}
 
 interface AuthContextType {
-  user: User | null;
-  session: Session | null;
+  user: AuthUser | null;
   loading: boolean;
-  signUp: (email: string, password: string, fullName?: string) => Promise<{ error: Error | null }>;
+  signUp: (payload: { email: string; password: string; fullName: string; phoneNumber?: string; planType: SubscriptionPlanType }) => Promise<{ error: Error | null }>;
   signIn: (email: string, password: string) => Promise<{ error: Error | null }>;
   signOut: () => Promise<void>;
+  refreshProfile: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+const ACCESS_TOKEN_KEY = 'mirath_access_token';
+const REFRESH_TOKEN_KEY = 'mirath_refresh_token';
+const EXPIRES_AT_KEY = 'mirath_access_token_expires_at';
+
+const persistSession = (payload: AuthResponse) => {
+  localStorage.setItem(ACCESS_TOKEN_KEY, payload.accessToken);
+  localStorage.setItem(REFRESH_TOKEN_KEY, payload.refreshToken);
+  localStorage.setItem(EXPIRES_AT_KEY, payload.expiresAt);
+};
+
+const clearSession = () => {
+  localStorage.removeItem(ACCESS_TOKEN_KEY);
+  localStorage.removeItem(REFRESH_TOKEN_KEY);
+  localStorage.removeItem(EXPIRES_AT_KEY);
+};
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
+  const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const refreshProfile = async () => {
+    const response = await api.get<AuthUser>('/auth/me');
+    setUser(response.data);
+  };
+
   useEffect(() => {
-    if (!isSupabaseConfigured) {
-      setLoading(false);
-      return;
-    }
+    const tryRestoreSession = async () => {
+      const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+      const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
 
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
-      setSession(nextSession);
-      setUser(nextSession?.user ?? null);
-      setLoading(false);
-    });
+      if (!accessToken || !refreshToken) {
+        setLoading(false);
+        return;
+      }
 
-    supabase.auth.getSession().then(({ data: { session: activeSession } }) => {
-      setSession(activeSession);
-      setUser(activeSession?.user ?? null);
-      setLoading(false);
-    });
+      try {
+        await refreshProfile();
+      } catch {
+        try {
+          const response = await api.post<AuthResponse>('/auth/refresh-token', { refreshToken });
+          persistSession(response.data);
+          setUser(response.data.user);
+        } catch {
+          clearSession();
+          setUser(null);
+        }
+      } finally {
+        setLoading(false);
+      }
+    };
 
-    return () => subscription.unsubscribe();
+    void tryRestoreSession();
   }, []);
 
-  const notConfiguredError = new Error('Supabase is not configured for this frontend environment.');
-
-  const signUp = async (email: string, password: string, fullName?: string) => {
-    if (!isSupabaseConfigured) return { error: notConfiguredError };
-
-    const { error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: { full_name: fullName },
-        emailRedirectTo: window.location.origin,
-      },
-    });
-    return { error: error as Error | null };
+  const signUp = async (payload: { email: string; password: string; fullName: string; phoneNumber?: string; planType: SubscriptionPlanType }) => {
+    try {
+      const response = await api.post<AuthResponse>('/auth/register', payload);
+      persistSession(response.data);
+      setUser(response.data.user);
+      return { error: null };
+    } catch (error) {
+      return { error: error as Error };
+    }
   };
 
   const signIn = async (email: string, password: string) => {
-    if (!isSupabaseConfigured) return { error: notConfiguredError };
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    return { error: error as Error | null };
+    try {
+      const response = await api.post<AuthResponse>('/auth/login', { email, password });
+      persistSession(response.data);
+      setUser(response.data.user);
+      return { error: null };
+    } catch (error) {
+      return { error: error as Error };
+    }
   };
 
   const signOut = async () => {
-    if (!isSupabaseConfigured) return;
-    await supabase.auth.signOut();
+    try {
+      await api.post('/auth/logout');
+    } catch {
+      // Ignore logout failures and clear local session anyway.
+    } finally {
+      clearSession();
+      setUser(null);
+    }
   };
 
   return (
-    <AuthContext.Provider value={{ user, session, loading, signUp, signIn, signOut }}>
+    <AuthContext.Provider value={{ user, loading, signUp, signIn, signOut, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

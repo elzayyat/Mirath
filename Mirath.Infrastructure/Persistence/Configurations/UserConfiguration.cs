@@ -29,9 +29,29 @@ public class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(u => u.Role)
             .HasConversion<int>();
 
+        builder.Property(u => u.Status)
+            .HasConversion<int>();
+
+        builder.Property(u => u.AuthProvider)
+            .HasConversion<int>();
+
+        builder.Property(u => u.EmailVerificationToken)
+            .HasMaxLength(200);
+
+        builder.Property(u => u.PasswordResetToken)
+            .HasMaxLength(200);
+
+        builder.Property(u => u.GoogleSubjectId)
+            .HasMaxLength(200);
+
         builder.HasMany(u => u.Cases)
             .WithOne(c => c.User)
             .HasForeignKey(c => c.UserId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(u => u.Subscriptions)
+            .WithOne(s => s.User)
+            .HasForeignKey(s => s.UserId)
             .OnDelete(DeleteBehavior.Restrict);
     }
 }

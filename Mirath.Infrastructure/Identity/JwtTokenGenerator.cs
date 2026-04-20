@@ -2,9 +2,12 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
 using System.Text;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Mirath.Domain.Entities;
+using Mirath.Domain.Enums;
+using Mirath.Infrastructure.Persistence;
 
 namespace Mirath.Infrastructure.Identity;
 
@@ -24,11 +27,16 @@ public record JwtTokenResult(
 public class JwtTokenGenerator : IJwtTokenGenerator
 {
     private readonly JwtSettings _jwtSettings;
+    private readonly ApplicationDbContext _context;
     private readonly ILogger<JwtTokenGenerator> _logger;
     
-    public JwtTokenGenerator(IOptions<JwtSettings> jwtSettings, ILogger<JwtTokenGenerator> logger)
+    public JwtTokenGenerator(
+        IOptions<JwtSettings> jwtSettings,
+        ApplicationDbContext context,
+        ILogger<JwtTokenGenerator> logger)
     {
         _jwtSettings = jwtSettings.Value;
+        _context = context;
         _logger = logger;
     }
     
@@ -47,6 +55,12 @@ public class JwtTokenGenerator : IJwtTokenGenerator
     
     private async Task<string> GenerateAccessToken(User user, DateTime expiry)
     {
+        var subscription = await _context.UserSubscriptions
+            .Include(x => x.Plan)
+            .AsNoTracking()
+            .OrderByDescending(x => x.CreatedAt)
+            .FirstOrDefaultAsync(x => x.UserId == user.Id && x.Status == SubscriptionStatus.Active);
+
         var claims = new List<Claim>
         {
             new Claim(JwtRegisteredClaimNames.Sub, user.Id.ToString()),
@@ -56,9 +70,18 @@ public class JwtTokenGenerator : IJwtTokenGenerator
             new Claim("email", user.Email),
             new Claim("fullName", user.FullName),
             new Claim("role", user.Role.ToString()),
+            new Claim(ClaimTypes.Role, user.Role.ToString()),
+            new Claim("status", user.Status.ToString()),
+            new Claim("authProvider", user.AuthProvider.ToString()),
             new Claim("isVerified", user.IsEmailVerified.ToString()),
             new Claim("has2FA", user.IsTwoFactorEnabled.ToString())
         };
+
+        if (subscription != null)
+        {
+            claims.Add(new Claim("plan", subscription.Plan.PlanType.ToString()));
+            claims.Add(new Claim("subscriptionStatus", subscription.Status.ToString()));
+        }
         
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(_jwtSettings.Secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);

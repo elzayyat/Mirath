@@ -47,24 +47,29 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto
 
     public async Task<AuthResponseDto> Handle(LoginCommand request, CancellationToken cancellationToken)
     {
-        if (await _lockoutService.IsAccountLockedAsync(request.Email))
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+
+        if (await _lockoutService.IsAccountLockedAsync(normalizedEmail))
         {
             _logger.LogWarning("Login attempt on locked account: {Email}", request.Email);
             throw new UnauthorizedException("Account is temporarily locked. Please try again later.");
         }
 
         var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Email == request.Email && !u.IsDeleted, cancellationToken);
+            .FirstOrDefaultAsync(u => u.Email == normalizedEmail && !u.IsDeleted, cancellationToken);
 
         if (user == null)
         {
-            await _lockoutService.RecordFailedAttemptAsync(request.Email);
+            await _lockoutService.RecordFailedAttemptAsync(normalizedEmail);
             throw new UnauthorizedException("Invalid email or password");
         }
 
+        if (user.Status is AccountStatus.Locked or AccountStatus.Deactivated or AccountStatus.Suspended)
+            throw new UnauthorizedException("This account is not allowed to sign in.");
+
         if (!_passwordHasher.VerifyPassword(user.PasswordHash, request.Password))
         {
-            await _lockoutService.RecordFailedAttemptAsync(request.Email);
+            await _lockoutService.RecordFailedAttemptAsync(normalizedEmail);
             await _auditService.LogAsync(new AuditEntry(
                 user.Id,
                 "LOGIN_FAILED",
@@ -127,9 +132,13 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto
 
         user.RefreshToken = tokens.RefreshToken;
         user.RefreshTokenExpiry = tokens.RefreshTokenExpiry;
+        user.LastLoginAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(cancellationToken);
 
-        await _lockoutService.ResetAttemptsAsync(request.Email);
+        await _lockoutService.ResetAttemptsAsync(normalizedEmail);
+
+        var subscription = await AuthDtoMapper.ActiveSubscriptionQuery(_context.UserSubscriptions.Include(x => x.Plan), user.Id)
+            .FirstOrDefaultAsync(cancellationToken);
 
         await _auditService.LogAsync(new AuditEntry(
             user.Id,
@@ -153,10 +162,13 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, AuthResponseDto
                 user.Email,
                 user.FullName,
                 user.Role,
+                user.Status,
+                user.AuthProvider,
                 user.IsEmailVerified,
                 user.IsTwoFactorEnabled,
                 user.DefaultMadhab,
-                user.Language));
+                user.Language,
+                subscription));
     }
 
     private static string GetIpAddress() => "0.0.0.0";

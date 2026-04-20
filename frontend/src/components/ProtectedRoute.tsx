@@ -14,6 +14,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   }
 
   if (!user) return <Navigate to="/auth" replace />;
+  if (user.status !== 'Active' && user.status !== 'PendingVerification') return <Navigate to="/auth" replace />;
   return <>{children}</>;
 };
 

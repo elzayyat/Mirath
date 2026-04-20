@@ -13,10 +13,27 @@ public record UserDto(
     string Email,
     string FullName,
     UserRole Role,
+    AccountStatus Status,
+    AuthProvider AuthProvider,
     bool IsEmailVerified,
     bool IsTwoFactorEnabled,
     Madhab DefaultMadhab,
-    string Language);
+    string Language,
+    SubscriptionSummaryDto? Subscription);
+
+public record SubscriptionSummaryDto(
+    Guid? SubscriptionId,
+    SubscriptionPlanType? PlanType,
+    string? PlanName,
+    SubscriptionStatus? Status,
+    int CasesUsedThisPeriod,
+    int MonthlyCaseLimit,
+    DateTime? UsagePeriodEnd,
+    bool HasAdvancedCalculator,
+    bool HasPdfExports,
+    bool HasPrioritySupport,
+    bool HasClientManagement,
+    bool HasAdminAccess);
 
 public record TwoFactorSetupDto(
     string SecretKey,

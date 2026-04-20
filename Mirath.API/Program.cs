@@ -1,9 +1,13 @@
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using Serilog;
 using System.Text;
+using System.Text.Json.Serialization;
 using MediatR;
 using Mirath.API.Hubs;
 using Mirath.API.Middleware;
@@ -25,9 +29,14 @@ Log.Logger = new LoggerConfiguration()
 
 builder.Host.UseSerilog();
 
-builder.Services.AddControllers();
+builder.Services.AddControllers()
+    .AddJsonOptions(options =>
+    {
+        options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
+    });
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddMediatR(cfg => cfg.RegisterServicesFromAssembly(typeof(LoginCommand).Assembly));
+builder.Services.AddProblemDetails();
 
 builder.Services.AddSwaggerGen(c =>
 {
@@ -80,8 +89,9 @@ if (configuredConnectionString.StartsWith(SqlitePrefix, StringComparison.Ordinal
 builder.Services.AddDbContext<ApplicationDbContext>(options =>
     options.UseSqlite(configuredConnectionString));
 
-var jwtSecret = builder.Configuration["Jwt:Secret"] ?? string.Empty;
-var signingKey = Encoding.UTF8.GetBytes(jwtSecret);
+var jwtSettings = builder.Configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
+ValidateJwtSettings(jwtSettings, builder.Environment);
+var signingKey = Encoding.UTF8.GetBytes(jwtSettings.Secret);
 
 builder.Services.AddAuthentication(options =>
 {
@@ -105,7 +115,7 @@ builder.Services.AddAuthentication(options =>
     };
 });
 
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(AuthorizationPolicies.AddPolicies);
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? new[]
@@ -135,6 +145,8 @@ builder.Services.AddScoped<IJwtTokenGenerator, JwtTokenGenerator>();
 builder.Services.AddScoped<ITwoFactorService, TwoFactorService>();
 builder.Services.AddScoped<IAccountLockoutService, AccountLockoutService>();
 builder.Services.AddScoped<IAuditService, AuditService>();
+builder.Services.AddScoped<SqliteSchemaBootstrapper>();
+builder.Services.AddScoped<DatabaseSeeder>();
 builder.Services.AddScoped<IFaraidhEngine, FaraidhEngine>();
 builder.Services.AddScoped<IPdfGenerationService, PdfGenerationService>();
 builder.Services.AddHttpClient();
@@ -144,8 +156,18 @@ builder.Services.AddScoped<IAIAssistantService, AIAssistantService>();
 builder.Services.Configure<JwtSettings>(builder.Configuration.GetSection("Jwt"));
 builder.Services.AddMemoryCache();
 builder.Services.AddHttpContextAccessor();
+builder.Services.AddScoped<IAuthorizationHandler, CaseOwnerHandler>();
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownNetworks.Clear();
+    options.KnownProxies.Clear();
+});
 
 var app = builder.Build();
+
+app.UseForwardedHeaders();
+app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
 {
@@ -175,9 +197,46 @@ app.MapHub<CalculationHub>("/hubs/calculation");
 using (var scope = app.Services.CreateScope())
 {
     var dbContext = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    await dbContext.Database.EnsureCreatedAsync();
+    if (dbContext.Database.GetMigrations().Any())
+    {
+        await dbContext.Database.MigrateAsync();
+    }
+    else
+    {
+        await dbContext.Database.EnsureCreatedAsync();
+    }
+
+    var schemaBootstrapper = scope.ServiceProvider.GetRequiredService<SqliteSchemaBootstrapper>();
+    await schemaBootstrapper.EnsureLatestSchemaAsync();
+
+    var seeder = scope.ServiceProvider.GetRequiredService<DatabaseSeeder>();
+    await seeder.SeedAsync();
 }
 
 await app.RunAsync();
+
+static void ValidateJwtSettings(JwtSettings jwtSettings, IWebHostEnvironment environment)
+{
+    if (string.IsNullOrWhiteSpace(jwtSettings.Secret))
+    {
+        throw new InvalidOperationException("JWT secret is missing. Set Jwt:Secret before starting the API.");
+    }
+
+    const string placeholderSecret = "CHANGE_ME_WITH_A_LONG_RANDOM_SECRET_AT_LEAST_32_CHARACTERS";
+    if (!environment.IsDevelopment() && string.Equals(jwtSettings.Secret, placeholderSecret, StringComparison.Ordinal))
+    {
+        throw new InvalidOperationException("Refusing to start with the placeholder JWT secret outside Development.");
+    }
+
+    if (jwtSettings.Secret.Length < 32)
+    {
+        throw new InvalidOperationException("Jwt:Secret must be at least 32 characters long.");
+    }
+
+    if (string.IsNullOrWhiteSpace(jwtSettings.Issuer) || string.IsNullOrWhiteSpace(jwtSettings.Audience))
+    {
+        throw new InvalidOperationException("JWT issuer and audience must both be configured.");
+    }
+}
 
 

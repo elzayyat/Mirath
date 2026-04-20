@@ -31,10 +31,10 @@ interface QuickQuestion {
 }
 
 const FALLBACK_QUESTIONS: QuickQuestion[] = [
-  { id: 'q1', question: 'What is Awl?', questionAr: '?? ?? ??????', category: 'concepts' },
-  { id: 'q2', question: 'Explain Hajb', questionAr: '???? ?????', category: 'concepts' },
-  { id: 'q3', question: 'How are debts handled?', questionAr: '??? ??? ??????? ?? ???????', category: 'estate' },
-  { id: 'q4', question: 'What are madhab differences?', questionAr: '?? ???????? ????????', category: 'madhabs' },
+  { id: 'q1', question: 'What is Awl?', questionAr: 'ما هو العول؟', category: 'concepts' },
+  { id: 'q2', question: 'Explain Hajb', questionAr: 'اشرح الحجب', category: 'concepts' },
+  { id: 'q3', question: 'How are debts handled?', questionAr: 'كيف يتم التعامل مع الديون؟', category: 'estate' },
+  { id: 'q4', question: 'What are madhab differences?', questionAr: 'ما اختلافات المذاهب؟', category: 'madhabs' },
 ];
 
 const AIAssistant = ({ caseContext }: Props) => {

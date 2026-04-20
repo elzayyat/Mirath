@@ -1,12 +1,7 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { BadgeCheck, BarChart3, Calculator, LayoutDashboard, LogIn, LogOut, Shield } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import LayoutDashboard from '@/assets/icons/layout-dashboard.svg?react';
-import BarChart3 from '@/assets/icons/bar-chart-3.svg?react';
-import Calculator from '@/assets/icons/calculator.svg?react';
-import LogOut from '@/assets/icons/log-out.svg?react';
-import LogIn from '@/assets/icons/log-in.svg?react';
 import { useAuth } from '@/hooks/useAuth';
-import NotificationBell from '@/components/NotificationBell';
 
 const Navbar = () => {
   const location = useLocation();
@@ -43,7 +38,10 @@ const Navbar = () => {
                   Reports
                 </Button>
               </Link>
-              <NotificationBell />
+              <div className={`hidden md:flex items-center gap-1 rounded-full px-3 py-1 text-xs ${isHome ? 'bg-white/10 text-primary-foreground' : 'bg-muted text-foreground'}`}>
+                {user.role === 'Admin' ? <Shield className="w-3 h-3" /> : <BadgeCheck className="w-3 h-3" />}
+                <span>{user.subscription?.planName || user.role}</span>
+              </div>
             </>
           )}
           <Link to="/calculator">

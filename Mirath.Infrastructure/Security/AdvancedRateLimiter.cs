@@ -27,7 +27,7 @@ public class AdvancedRateLimiter : IAdvancedRateLimiter
         _logger = logger;
         
         // Cleanup expired records periodically
-        Task.Run(CleanupExpiredRecords);
+        _ = Task.Run(CleanupExpiredRecords);
     }
     
     public async Task<bool> IsAllowedAsync(string key, string endpoint, string role)
@@ -76,18 +76,25 @@ public class AdvancedRateLimiter : IAdvancedRateLimiter
     {
         while (true)
         {
-            await Task.Delay(TimeSpan.FromMinutes(5));
-            
-            var now = DateTime.UtcNow;
-            var expiredKeys = _records
-                .Where(kv => kv.Value.Requests.Count == 0 || 
-                             kv.Value.Requests.Last() < now.AddMinutes(-10))
-                .Select(kv => kv.Key)
-                .ToList();
-            
-            foreach (var key in expiredKeys)
+            try
             {
-                _records.TryRemove(key, out _);
+                await Task.Delay(TimeSpan.FromMinutes(5));
+                
+                var now = DateTime.UtcNow;
+                var expiredKeys = _records
+                    .Where(kv => !kv.Value.Requests.Any() || 
+                                 kv.Value.Requests.Max() < now.AddMinutes(-10))
+                    .Select(kv => kv.Key)
+                    .ToList();
+
+                foreach (var key in expiredKeys)
+                {
+                    _records.TryRemove(key, out _);
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error during rate limit cleanup task");
             }
         }
     }

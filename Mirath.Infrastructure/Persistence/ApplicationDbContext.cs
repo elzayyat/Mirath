@@ -21,6 +21,8 @@ public class ApplicationDbContext : DbContext
     public DbSet<DomainEntities.Document> Documents => Set<DomainEntities.Document>();
     public DbSet<DomainEntities.Notification> Notifications => Set<DomainEntities.Notification>();
     public DbSet<DomainEntities.AuditLog> AuditLogs => Set<DomainEntities.AuditLog>();
+    public DbSet<DomainEntities.SubscriptionPlan> SubscriptionPlans => Set<DomainEntities.SubscriptionPlan>();
+    public DbSet<DomainEntities.UserSubscription> UserSubscriptions => Set<DomainEntities.UserSubscription>();
     public DbSet<ChatHistory> ChatHistories => Set<ChatHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -32,21 +34,7 @@ public class ApplicationDbContext : DbContext
         modelBuilder.ApplyConfiguration(new HeirConfiguration());
         modelBuilder.ApplyConfiguration(new CalculationConfiguration());
         modelBuilder.ApplyConfiguration(new ChatHistoryConfiguration());
-
-        SeedRoles(modelBuilder);
-    }
-
-    private void SeedRoles(ModelBuilder modelBuilder)
-    {
-        modelBuilder.Entity<DomainEntities.User>().HasData(new DomainEntities.User
-        {
-            Id = Guid.Parse("11111111-1111-1111-1111-111111111111"),
-            Email = "admin@mirath.com",
-            FullName = "System Admin",
-            PasswordHash = "$2a$11$K7Xp9Xp9Xp9Xp9Xp9Xp9Xu",
-            Role = UserRole.Admin,
-            IsEmailVerified = true,
-            CreatedAt = DateTime.UtcNow
-        });
+        modelBuilder.ApplyConfiguration(new SubscriptionPlanConfiguration());
+        modelBuilder.ApplyConfiguration(new UserSubscriptionConfiguration());
     }
 }

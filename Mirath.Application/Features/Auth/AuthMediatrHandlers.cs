@@ -1,10 +1,10 @@
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Mirath.Application.Features.Auth.DTOs;
 using Mirath.Domain.Entities;
 using Mirath.Domain.Enums;
 using Mirath.Domain.Exceptions;
-using Mirath.Application.Features.Auth.DTOs;
 using Mirath.Infrastructure.Identity;
 using Mirath.Infrastructure.Persistence;
 using Mirath.Infrastructure.Security;
@@ -15,7 +15,8 @@ public record RegisterCommand(
     string Email,
     string FullName,
     string Password,
-    string? PhoneNumber) : IRequest<AuthResponseDto>;
+    string? PhoneNumber,
+    SubscriptionPlanType PlanType = SubscriptionPlanType.NormalUser) : IRequest<AuthResponseDto>;
 
 public record RefreshTokenCommand(string RefreshToken) : IRequest<AuthResponseDto>;
 
@@ -30,6 +31,45 @@ public record ResetPasswordCommand(string Email, string Token, string NewPasswor
 public record Enable2FACommand(Guid UserId) : IRequest<TwoFactorSetupDto>;
 
 public record Verify2FACommand(Guid UserId, string Code) : IRequest<Unit>;
+
+internal static class AuthDtoMapper
+{
+    public static UserDto ToUserDto(User user, SubscriptionSummaryDto? subscription) =>
+        new(
+            user.Id,
+            user.Email,
+            user.FullName,
+            user.Role,
+            user.Status,
+            user.AuthProvider,
+            user.IsEmailVerified,
+            user.IsTwoFactorEnabled,
+            user.DefaultMadhab,
+            user.Language,
+            subscription);
+
+    public static IQueryable<SubscriptionSummaryDto> ActiveSubscriptionQuery(
+        IQueryable<UserSubscription> subscriptions,
+        Guid userId)
+    {
+        return subscriptions
+            .Where(x => x.UserId == userId && x.Status == SubscriptionStatus.Active)
+            .OrderByDescending(x => x.CreatedAt)
+            .Select(x => new SubscriptionSummaryDto(
+                x.Id,
+                x.Plan.PlanType,
+                x.Plan.Name,
+                x.Status,
+                x.CasesUsedThisPeriod,
+                x.Plan.MonthlyCaseLimit,
+                x.UsagePeriodEnd,
+                x.Plan.HasAdvancedCalculator,
+                x.Plan.HasPdfExports,
+                x.Plan.HasPrioritySupport,
+                x.Plan.HasClientManagement,
+                x.Plan.HasAdminAccess));
+    }
+}
 
 public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthResponseDto>
 {
@@ -52,21 +92,55 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthRespo
 
     public async Task<AuthResponseDto> Handle(RegisterCommand request, CancellationToken cancellationToken)
     {
-        var exists = await _context.Users.AnyAsync(u => u.Email == request.Email, cancellationToken);
+        if (string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.FullName) || string.IsNullOrWhiteSpace(request.Password))
+            throw new ValidationException("Email, full name, and password are required.");
+
+        if (request.Password.Length < 8)
+            throw new ValidationException("Password must be at least 8 characters long.");
+
+        if (request.PlanType == SubscriptionPlanType.Admin)
+            throw new ValidationException("Admin accounts cannot be self-registered.");
+
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var exists = await _context.Users.AnyAsync(u => u.Email == normalizedEmail, cancellationToken);
         if (exists)
             throw new ValidationException("Email is already registered.");
 
+        var selectedPlan = await _context.SubscriptionPlans
+            .FirstOrDefaultAsync(x => x.PlanType == request.PlanType, cancellationToken)
+            ?? throw new ValidationException("Selected subscription plan is invalid.");
+
+        var periodStart = new DateTime(DateTime.UtcNow.Year, DateTime.UtcNow.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+
         var user = new User
         {
-            Email = request.Email,
-            FullName = request.FullName,
+            Email = normalizedEmail,
+            FullName = request.FullName.Trim(),
             PasswordHash = _passwordHasher.HashPassword(request.Password),
-            PhoneNumber = request.PhoneNumber ?? string.Empty,
-            Role = UserRole.EndUser,
-            IsEmailVerified = false
+            PhoneNumber = request.PhoneNumber?.Trim() ?? string.Empty,
+            Role = request.PlanType == SubscriptionPlanType.Lawyer ? UserRole.Lawyer : UserRole.EndUser,
+            Status = AccountStatus.PendingVerification,
+            AuthProvider = AuthProvider.EmailPassword,
+            IsEmailVerified = false,
+            EmailVerificationToken = Guid.NewGuid().ToString("N"),
+            EmailVerificationTokenExpiry = DateTime.UtcNow.AddDays(1)
+        };
+
+        var subscription = new UserSubscription
+        {
+            User = user,
+            PlanId = selectedPlan.Id,
+            Status = SubscriptionStatus.Active,
+            CasesUsedThisPeriod = 0,
+            UsagePeriodStart = periodStart,
+            UsagePeriodEnd = periodStart.AddMonths(1),
+            StartsAt = DateTime.UtcNow,
+            AutoRenew = true,
+            Currency = "USD"
         };
 
         _context.Users.Add(user);
+        _context.UserSubscriptions.Add(subscription);
         await _context.SaveChangesAsync(cancellationToken);
 
         var tokens = await _jwtGenerator.GenerateTokensAsync(user);
@@ -74,21 +148,27 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AuthRespo
         user.RefreshTokenExpiry = tokens.RefreshTokenExpiry;
         await _context.SaveChangesAsync(cancellationToken);
 
-        _logger.LogInformation("Registered user {Email}", user.Email);
+        _logger.LogInformation("Registered user {Email} on plan {PlanType}", user.Email, request.PlanType);
+
+        var subscriptionDto = new SubscriptionSummaryDto(
+            subscription.Id,
+            selectedPlan.PlanType,
+            selectedPlan.Name,
+            subscription.Status,
+            subscription.CasesUsedThisPeriod,
+            selectedPlan.MonthlyCaseLimit,
+            subscription.UsagePeriodEnd,
+            selectedPlan.HasAdvancedCalculator,
+            selectedPlan.HasPdfExports,
+            selectedPlan.HasPrioritySupport,
+            selectedPlan.HasClientManagement,
+            selectedPlan.HasAdminAccess);
 
         return new AuthResponseDto(
             tokens.AccessToken,
             tokens.RefreshToken,
             tokens.AccessTokenExpiry,
-            new UserDto(
-                user.Id,
-                user.Email,
-                user.FullName,
-                user.Role,
-                user.IsEmailVerified,
-                user.IsTwoFactorEnabled,
-                user.DefaultMadhab,
-                user.Language));
+            AuthDtoMapper.ToUserDto(user, subscriptionDto));
     }
 }
 
@@ -112,7 +192,7 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, A
     {
         var user = await _context.Users
             .FirstOrDefaultAsync(
-                u => u.RefreshToken == request.RefreshToken && u.RefreshTokenExpiry > DateTime.UtcNow,
+                u => u.RefreshToken == request.RefreshToken && u.RefreshTokenExpiry > DateTime.UtcNow && !u.IsDeleted,
                 cancellationToken);
 
         if (user == null)
@@ -123,21 +203,16 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, A
         user.RefreshTokenExpiry = tokens.RefreshTokenExpiry;
         await _context.SaveChangesAsync(cancellationToken);
 
+        var subscription = await AuthDtoMapper.ActiveSubscriptionQuery(_context.UserSubscriptions.Include(x => x.Plan), user.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+
         _logger.LogInformation("Refreshed tokens for user {UserId}", user.Id);
 
         return new AuthResponseDto(
             tokens.AccessToken,
             tokens.RefreshToken,
             tokens.AccessTokenExpiry,
-            new UserDto(
-                user.Id,
-                user.Email,
-                user.FullName,
-                user.Role,
-                user.IsEmailVerified,
-                user.IsTwoFactorEnabled,
-                user.DefaultMadhab,
-                user.Language));
+            AuthDtoMapper.ToUserDto(user, subscription));
     }
 }
 
@@ -169,11 +244,21 @@ public class VerifyEmailCommandHandler : IRequestHandler<VerifyEmailCommand, Uni
 
     public async Task<Unit> Handle(VerifyEmailCommand request, CancellationToken cancellationToken)
     {
-        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
         if (user == null)
             return Unit.Value;
 
+        if (!string.IsNullOrWhiteSpace(user.EmailVerificationToken) &&
+            !string.Equals(user.EmailVerificationToken, request.Code, StringComparison.Ordinal))
+        {
+            throw new ValidationException("Invalid verification code.");
+        }
+
         user.IsEmailVerified = true;
+        user.Status = AccountStatus.Active;
+        user.EmailVerificationToken = null;
+        user.EmailVerificationTokenExpiry = null;
         await _context.SaveChangesAsync(cancellationToken);
         return Unit.Value;
     }
@@ -181,8 +266,22 @@ public class VerifyEmailCommandHandler : IRequestHandler<VerifyEmailCommand, Uni
 
 public class ForgotPasswordCommandHandler : IRequestHandler<ForgotPasswordCommand, Unit>
 {
-    public Task<Unit> Handle(ForgotPasswordCommand request, CancellationToken cancellationToken) =>
-        Task.FromResult(Unit.Value);
+    private readonly ApplicationDbContext _context;
+
+    public ForgotPasswordCommandHandler(ApplicationDbContext context) => _context = context;
+
+    public async Task<Unit> Handle(ForgotPasswordCommand request, CancellationToken cancellationToken)
+    {
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var user = await _context.Users.FirstOrDefaultAsync(x => x.Email == normalizedEmail, cancellationToken);
+        if (user == null)
+            return Unit.Value;
+
+        user.PasswordResetToken = Guid.NewGuid().ToString("N");
+        user.PasswordResetTokenExpiry = DateTime.UtcNow.AddHours(2);
+        await _context.SaveChangesAsync(cancellationToken);
+        return Unit.Value;
+    }
 }
 
 public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand, Unit>
@@ -198,11 +297,21 @@ public class ResetPasswordCommandHandler : IRequestHandler<ResetPasswordCommand,
 
     public async Task<Unit> Handle(ResetPasswordCommand request, CancellationToken cancellationToken)
     {
-        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+        var normalizedEmail = request.Email.Trim().ToLowerInvariant();
+        var user = await _context.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, cancellationToken);
         if (user == null)
             return Unit.Value;
 
+        if (string.IsNullOrWhiteSpace(user.PasswordResetToken) ||
+            !string.Equals(user.PasswordResetToken, request.Token, StringComparison.Ordinal) ||
+            user.PasswordResetTokenExpiry <= DateTime.UtcNow)
+        {
+            throw new ValidationException("Invalid or expired password reset token.");
+        }
+
         user.PasswordHash = _passwordHasher.HashPassword(request.NewPassword);
+        user.PasswordResetToken = null;
+        user.PasswordResetTokenExpiry = null;
         await _context.SaveChangesAsync(cancellationToken);
         return Unit.Value;
     }

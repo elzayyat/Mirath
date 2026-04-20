@@ -1,0 +1,71 @@
+Using launch settings from Mirath.API\Properties\launchSettings.json...
+[22:34:50 WRN] Failed to determine the https port for redirect.
+[22:34:50 INF] HTTP GET /health responded 200 in 69.3387 ms
+[22:34:54 WRN] You do not have a valid license key for the Lucky Penny software MediatR. This is allowed for development and testing scenarios. If you are running in production you are required to have a licensed version. Please visit https://luckypennysoftware.com to obtain a valid license.
+[22:34:54 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 94.7853 ms
+[22:34:54 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 3.7161 ms
+[22:35:02 INF] Tokens generated for user: 11111111-1111-1111-1111-111111111111
+[22:35:02 INF] Lockout reset for admin@mirath.app
+[22:35:02 INF] User logged in: admin@mirath.app with role Admin
+[22:35:02 INF] HTTP POST /api/v1/auth/login responded 200 in 362.2076 ms
+[22:35:11 INF] Tokens generated for user: 11111111-1111-1111-1111-111111111111
+[22:35:11 INF] Lockout reset for admin@mirath.app
+[22:35:11 INF] User logged in: admin@mirath.app with role Admin
+[22:35:11 INF] HTTP POST /api/v1/auth/login responded 200 in 155.4173 ms
+[22:35:11 INF] HTTP GET /api/v1/admin/dashboard responded 200 in 87.9067 ms
+[22:36:25 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 2.4201 ms
+[22:36:25 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 0.5182 ms
+[22:36:42 INF] HTTP OPTIONS /api/v1/auth/login responded 204 in 0.7026 ms
+[22:36:42 ERR] HTTP POST /api/v1/auth/login responded 500 in 6.9748 ms
+Mirath.Domain.Exceptions.UnauthorizedException: Invalid email or password
+   at Mirath.Application.Features.Auth.Commands.LoginCommandHandler.Handle(LoginCommand request, CancellationToken cancellationToken) in C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Application\Features\Auth\Commands\LoginCommand.cs:line 64
+   at Mirath.API.Controllers.v1.AuthController.Login(LoginCommand command) in C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.API\Controllers\v1\AuthController.cs:line 42
+   at lambda_method491(Closure, Object)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.AwaitableObjectResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeNextActionFilterAsync>g__Awaited|10_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeInnerFilterAsync()
+--- End of stack trace from previous location ---
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+   at Mirath.API.Middleware.SecurityHeadersMiddleware.InvokeAsync(HttpContext context) in C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.API\Middleware\SecurityHeadersMiddleware.cs:line 35
+   at Serilog.AspNetCore.RequestLoggingMiddleware.Invoke(HttpContext httpContext)
+[22:36:42 ERR] An unhandled exception occurred: Invalid email or password
+Mirath.Domain.Exceptions.UnauthorizedException: Invalid email or password
+   at Mirath.Application.Features.Auth.Commands.LoginCommandHandler.Handle(LoginCommand request, CancellationToken cancellationToken) in C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.Application\Features\Auth\Commands\LoginCommand.cs:line 64
+   at Mirath.API.Controllers.v1.AuthController.Login(LoginCommand command) in C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.API\Controllers\v1\AuthController.cs:line 42
+   at lambda_method491(Closure, Object)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ActionMethodExecutor.AwaitableObjectResultExecutor.Execute(ActionContext actionContext, IActionResultTypeMapper mapper, ObjectMethodExecutor executor, Object controller, Object[] arguments)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeActionMethodAsync>g__Awaited|12_0(ControllerActionInvoker invoker, ValueTask`1 actionResultValueTask)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.<InvokeNextActionFilterAsync>g__Awaited|10_0(ControllerActionInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Rethrow(ActionExecutedContextSealed context)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.Next(State& next, Scope& scope, Object& state, Boolean& isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ControllerActionInvoker.InvokeInnerFilterAsync()
+--- End of stack trace from previous location ---
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeFilterPipelineAsync>g__Awaited|20_0(ResourceInvoker invoker, Task lastTask, State next, Scope scope, Object state, Boolean isCompleted)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Mvc.Infrastructure.ResourceInvoker.<InvokeAsync>g__Awaited|17_0(ResourceInvoker invoker, Task task, IDisposable scope)
+   at Microsoft.AspNetCore.Authorization.AuthorizationMiddleware.Invoke(HttpContext context)
+   at Microsoft.AspNetCore.Authentication.AuthenticationMiddleware.Invoke(HttpContext context)
+   at Mirath.API.Middleware.SecurityHeadersMiddleware.InvokeAsync(HttpContext context) in C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.API\Middleware\SecurityHeadersMiddleware.cs:line 35
+   at Serilog.AspNetCore.RequestLoggingMiddleware.Invoke(HttpContext httpContext)
+   at Swashbuckle.AspNetCore.SwaggerUI.SwaggerUIMiddleware.Invoke(HttpContext httpContext)
+   at Swashbuckle.AspNetCore.Swagger.SwaggerMiddleware.Invoke(HttpContext httpContext, ISwaggerProvider swaggerProvider)
+   at Mirath.API.Middleware.ExceptionHandlingMiddleware.InvokeAsync(HttpContext context) in C:\Users\Mohamed\Desktop\MIRATH_COMEBACK\Mirath.API\Middleware\ExceptionHandlingMiddleware.cs:line 27
+[22:37:27 INF] HTTP OPTIONS /api/v1/auth/login responded 204 in 0.1620 ms
+[22:37:27 INF] Tokens generated for user: 11111111-1111-1111-1111-111111111111
+[22:37:27 INF] Lockout reset for admin@mirath.app
+[22:37:27 INF] User logged in: admin@mirath.app with role Admin
+[22:37:27 INF] HTTP POST /api/v1/auth/login responded 200 in 67.1398 ms
+[22:40:05 INF] HTTP OPTIONS /api/v1/ai/quick-questions responded 204 in 0.1015 ms
+[22:40:05 INF] HTTP OPTIONS /api/v1/ai/quick-questions responded 204 in 0.0721 ms
+[22:40:05 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 2.8554 ms
+[22:40:05 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 0.9015 ms
+[22:42:37 INF] HTTP POST /api/v1/auth/logout responded 401 in 5.5230 ms
+[23:05:58 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 1.2794 ms
+[23:05:58 INF] HTTP GET /api/v1/ai/quick-questions responded 200 in 0.6223 ms

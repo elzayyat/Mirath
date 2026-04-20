@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import Navbar from '@/components/Navbar';
@@ -14,6 +15,8 @@ const AuthPage = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [phoneNumber, setPhoneNumber] = useState('');
+  const [planType, setPlanType] = useState<'NormalUser' | 'Lawyer'>('NormalUser');
   const [loading, setLoading] = useState(false);
   const { signIn, signUp } = useAuth();
   const { toast } = useToast();
@@ -32,13 +35,15 @@ const AuthPage = () => {
         navigate('/dashboard');
       }
     } else {
-      const { error } = await signUp(email, password, fullName);
+      const { error } = await signUp({ email, password, fullName, phoneNumber, planType });
       if (error) {
         toast({ title: 'Sign up failed', description: error.message, variant: 'destructive' });
       } else {
-        toast({ title: 'Account created!', description: 'Check your email to confirm your account.' });
+        toast({ title: 'Account created!', description: 'Your Mirath account is ready.' });
+        navigate('/dashboard');
       }
     }
+
     setLoading(false);
   };
 
@@ -58,15 +63,42 @@ const AuthPage = () => {
           <CardContent>
             <form onSubmit={handleSubmit} className="space-y-4">
               {!isLogin && (
-                <div className="space-y-2">
-                  <Label>Full Name</Label>
-                  <Input
-                    placeholder="Your name"
-                    value={fullName}
-                    onChange={e => setFullName(e.target.value)}
-                    required={!isLogin}
-                  />
-                </div>
+                <>
+                  <div className="space-y-2">
+                    <Label>Full Name</Label>
+                    <Input
+                      placeholder="Your name"
+                      value={fullName}
+                      onChange={e => setFullName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Phone Number</Label>
+                    <Input
+                      placeholder="+20 10 0000 0000"
+                      value={phoneNumber}
+                      onChange={e => setPhoneNumber(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Plan</Label>
+                    <Select value={planType} onValueChange={(value: 'NormalUser' | 'Lawyer') => setPlanType(value)}>
+                      <SelectTrigger>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="NormalUser">Normal User Plan</SelectItem>
+                        <SelectItem value="Lawyer">Lawyer Plan</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <div className="rounded-md border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+                      {planType === 'NormalUser'
+                        ? 'Includes 3 inheritance cases per month, basic reports, and the standard dashboard.'
+                        : 'Includes unlimited cases, advanced tools, PDF exports, client management, and priority support.'}
+                    </div>
+                  </div>
+                </>
               )}
               <div className="space-y-2">
                 <Label>Email</Label>
@@ -82,11 +114,11 @@ const AuthPage = () => {
                 <Label>Password</Label>
                 <Input
                   type="password"
-                  placeholder="••••••••"
+                  placeholder="********"
                   value={password}
                   onChange={e => setPassword(e.target.value)}
                   required
-                  minLength={6}
+                  minLength={8}
                 />
               </div>
               <Button
@@ -96,10 +128,14 @@ const AuthPage = () => {
               >
                 {loading ? 'Please wait...' : isLogin ? 'Sign In' : 'Create Account'}
               </Button>
+              <Button type="button" variant="outline" className="w-full" disabled>
+                Google Sign In Coming Soon
+              </Button>
             </form>
             <p className="text-center text-sm text-muted-foreground mt-4">
               {isLogin ? "Don't have an account?" : 'Already have an account?'}{' '}
               <button
+                type="button"
                 onClick={() => setIsLogin(!isLogin)}
                 className="text-accent hover:underline font-medium"
               >

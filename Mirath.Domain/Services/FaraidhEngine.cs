@@ -43,20 +43,6 @@ public class FaraidhEngine : IFaraidhEngine
         Mirath.Domain.Enums.Madhab madhab,
         CancellationToken cancellationToken = default)
     {
-        // Refactor type handling to ensure Heir.Type is consistently treated as HeirType
-        foreach (var heir in heirs)
-        {
-            if (heir.Type is HeirType parsedType)
-            {
-                // Process HeirType directly
-                heir.Type = parsedType;
-            }
-            else
-            {
-                throw new InvalidOperationException("Heir.Type must be of type HeirType.");
-            }
-        }
-
         var steps = new List<CalculationStepResult>();
         var results = new List<HeirShareResult>();
 
@@ -71,18 +57,50 @@ public class FaraidhEngine : IFaraidhEngine
             if (ratio > 0)
             {
                 results.Add(new HeirShareResult(
-                    (Mirath.Shared.Enums.HeirType)heir.Type,
+                    heir.Type,
                     heir.Name,
                     fraction,
                     ratio,
                     netEstate * (decimal)ratio,
                     shareType,
-                    GetExplanation((Mirath.Shared.Enums.HeirType)heir.Type)));
+                    GetExplanation(heir.Type)));
+            }
+        }
+
+        double fixedRatioSum = results.Sum(r => r.Ratio);
+        
+        // Corrected Asaba (Residue) distribution logic
+        var sons = heirs.Where(h => h.Type == HeirType.Son).ToList();
+        var daughtersAsAsaba = sons.Any() ? heirs.Where(h => h.Type == HeirType.Daughter).ToList() : new List<Heir>();
+        var fatherAsAsaba = !heirs.Any(h => h.Type == HeirType.Son || h.Type == HeirType.Daughter) 
+            ? heirs.Where(h => h.Type == HeirType.Father).ToList() : new List<Heir>();
+
+        var asabaGroup = sons.Concat(daughtersAsAsaba).Concat(fatherAsAsaba).ToList();
+        
+        if (fixedRatioSum < 1.0 && asabaGroup.Any())
+        {
+            double residue = 1.0 - fixedRatioSum;
+            
+            // Calculate units: Son = 2, Daughter = 1, Father = 1 (if asaba)
+            double totalUnits = sons.Sum(s => s.Count * 2) + daughtersAsAsaba.Sum(d => d.Count * 1) + fatherAsAsaba.Sum(f => f.Count * 1);
+            double unitShare = residue / totalUnits;
+
+            foreach (var heir in asabaGroup)
+            {
+                double ratio = heir.Type == HeirType.Son ? unitShare * 2 : unitShare;
+                results.Add(new HeirShareResult(
+                    heir.Type, 
+                    heir.Name, 
+                    "Remainder", 
+                    ratio, 
+                    netEstate * (decimal)ratio, 
+                    "Asaba", 
+                    "العصبة: يأخذ ما تبقى من التركة (للذكر مثل حظ الأنثيين)"));
             }
         }
 
         double totalRatio = results.Sum(r => r.Ratio);
-        bool isAwlApplied = totalRatio > 1.0;
+        bool isAwlApplied = totalRatio > 1.00001; // Account for precision
 
         if (isAwlApplied)
         {
@@ -125,38 +143,21 @@ public class FaraidhEngine : IFaraidhEngine
 
     private (string Fraction, double Ratio, string ShareType) CalculateShare(Heir heir, List<Heir> allHeirs)
     {
-        bool hasChildren = allHeirs.Any(h => h.Type == Mirath.Shared.Enums.HeirType.Son || h.Type == Mirath.Shared.Enums.HeirType.Daughter);
-        bool hasSon = allHeirs.Any(h => h.Type == Mirath.Shared.Enums.HeirType.Son);
+        bool hasChildren = allHeirs.Any(h => h.Type == HeirType.Son || h.Type == HeirType.Daughter);
+        bool hasSon = allHeirs.Any(h => h.Type == HeirType.Son);
+        bool hasSiblings = allHeirs.Count(h => h.Type == HeirType.FullBrother || h.Type == HeirType.FullSister || h.Type == HeirType.MaternalBrother) > 1;
 
         return heir.Type switch
         {
-            Mirath.Shared.Enums.HeirType.Husband => hasChildren ? ("1/4", 0.25, "Fixed") : ("1/2", 0.50, "Fixed"),
-            Mirath.Shared.Enums.HeirType.Wife => hasChildren ? ("1/8", 0.125, "Fixed") : ("1/4", 0.25, "Fixed"),
-            Mirath.Shared.Enums.HeirType.Father => hasChildren ? ("1/6", 0.1667, "Fixed") : ("Asaba", 0, "Asaba"),
-            Mirath.Shared.Enums.HeirType.Mother => GetMotherShare(allHeirs),
-            Mirath.Shared.Enums.HeirType.Daughter => GetDaughterShare(allHeirs),
-            Mirath.Shared.Enums.HeirType.Son => ("Asaba", 0, "Asaba"),
-            Mirath.Shared.Enums.HeirType.FullSister => GetSisterShare(allHeirs),
+            HeirType.Husband => hasChildren ? ("1/4", 0.25, "Fixed") : ("1/2", 0.50, "Fixed"),
+            HeirType.Wife => hasChildren ? ("1/8", 0.125, "Fixed") : ("1/4", 0.25, "Fixed"),
+            HeirType.Father => hasChildren ? ("1/6", 0.1667, "Fixed") : ("Asaba", 0, "Asaba"),
+            HeirType.Mother => (hasChildren || hasSiblings) ? ("1/6", 0.1667, "Fixed") : ("1/3", 0.3333, "Fixed"),
+            HeirType.Daughter => hasSon ? ("0", 0, "Asaba") : (allHeirs.Count(h => h.Type == HeirType.Daughter) > 1 ? ("2/3", 0.6667, "Fixed") : ("1/2", 0.5, "Fixed")),
+            HeirType.Son => ("Asaba", 0, "Asaba"),
+            HeirType.FullSister => ("1/2", 0.5, "Fixed"),
             _ => ("0", 0, "None")
         };
-    }
-
-    private (string Fraction, double Ratio, string ShareType) GetMotherShare(List<Heir> allHeirs)
-    {
-        // Placeholder implementation
-        return ("1/6", 0.1667, "Fixed");
-    }
-
-    private (string Fraction, double Ratio, string ShareType) GetDaughterShare(List<Heir> allHeirs)
-    {
-        // Placeholder implementation
-        return ("1/2", 0.5, "Fixed");
-    }
-
-    private (string Fraction, double Ratio, string ShareType) GetSisterShare(List<Heir> allHeirs)
-    {
-        // Placeholder implementation
-        return ("1/2", 0.5, "Fixed");
     }
 
     private string GetExplanation(Mirath.Shared.Enums.HeirType heirType)
